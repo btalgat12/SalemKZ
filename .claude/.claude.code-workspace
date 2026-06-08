@@ -1,0 +1,31 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "../.vscode"
+		},
+		{
+			"path": "../app"
+		},
+		{
+			"path": "../assets"
+		},
+		{
+			"path": "../components"
+		},
+		{
+			"path": "../constants"
+		},
+		{
+			"path": "../hooks"
+		},
+		{
+			"path": "../node_modules"
+		},
+		{
+			"path": "../scripts"
+		}
+	]
+}
