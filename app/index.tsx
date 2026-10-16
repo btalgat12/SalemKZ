@@ -64,14 +64,14 @@ export default function IndexDispatcher() {
 
   // Первый запуск → онбординг
   if (!hasSeenOnboarding) {
-    return <Redirect href="/screens/onboarding" as any />;
+    return <Redirect href={"/screens/onboarding" as any} />;
   }
 
   // Авторизован → в приложение
   if (user) {
-    return <Redirect href="/(tabs)" />;
+    return <Redirect href={"/(tabs)" as any} />;
   }
 
   // Не авторизован → экран входа
-  return <Redirect href="/screens/auth" />;
+  return <Redirect href={"/screens/auth" as any} />;
 }

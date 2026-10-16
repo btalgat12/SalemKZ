@@ -1,8 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { ActivityIndicator, Image, Keyboard, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import { translate } from '../../constants/i18n';
+import { useLanguageStore } from '../../store/languageStore';
 
 export default function TranslatorScreen() {
+  const language = useLanguageStore((state) => state.language);
+  const t = (key: Parameters<typeof translate>[0], params?: Record<string, string | number>) => translate(key, language, params);
   const [inputText, setInputText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -23,7 +27,7 @@ export default function TranslatorScreen() {
       } else if (inputText.toLowerCase().trim() === 'как дела') {
         setTranslatedText('Қалайсың');
       } else {
-        setTranslatedText(`[Онлайн перевод]: ${inputText} (переведено на казахский)`);
+        setTranslatedText(t('translatedOnline', { text: inputText }));
       }
     }, 800);
   };
@@ -48,8 +52,8 @@ export default function TranslatorScreen() {
           
           {/* Шапка */}
           <View style={styles.header}>
-            <Text style={styles.headerTitle}>Онлайн Переводчик</Text>
-            <Text style={styles.headerSubtitle}>Русский ➡️ Казахский</Text>
+            <Text style={styles.headerTitle}>{t('onlineTranslator')}</Text>
+            <Text style={styles.headerSubtitle}>{t('translatorDirection')}</Text>
           </View>
 
           <View style={styles.content}>
@@ -57,7 +61,7 @@ export default function TranslatorScreen() {
             {/* Поле ввода (Русский) */}
             <View style={styles.inputBlock}>
               <View style={styles.langLabelRow}>
-                <Text style={styles.langLabel}>РУССКИЙ</Text>
+                <Text style={styles.langLabel}>{t('russian')}</Text>
                 {inputText.length > 0 && (
                   <TouchableOpacity onPress={clearTranslator}>
                     <Ionicons name="close-circle" size={20} color="#94A3B8" />
@@ -66,7 +70,7 @@ export default function TranslatorScreen() {
               </View>
               <TextInput
                 style={styles.textInputStyle}
-                placeholder="Введите текст для перевода..."
+                placeholder={t('enterText')}
                 placeholderTextColor="#94A3B8"
                 multiline
                 textAlignVertical="top"
@@ -86,7 +90,7 @@ export default function TranslatorScreen() {
                 <ActivityIndicator color="#0D2B2B" />
               ) : (
                 <>
-                  <Text style={styles.translateBtnText}>Перевести</Text>
+                  <Text style={styles.translateBtnText}>{t('translate')}</Text>
                   <Ionicons name="swap-horizontal" size={20} color="#0D2B2B" />
                 </>
               )}
@@ -94,10 +98,10 @@ export default function TranslatorScreen() {
 
             {/* Поле вывода (Казахский) */}
             <View style={styles.outputBlock}>
-              <Text style={styles.langLabelGold}>КАЗАХСКИЙ</Text>
+              <Text style={styles.langLabelGold}>{t('kazakh')}</Text>
               <ScrollView style={styles.outputScroll} showsVerticalScrollIndicator={false}>
                 <Text style={[styles.outputText, !translatedText && styles.outputPlaceholder]}>
-                  {translatedText ? translatedText : 'Здесь появится перевод...'}
+                  {translatedText ? translatedText : t('translationPlaceholder')}
                 </Text>
               </ScrollView>
             </View>

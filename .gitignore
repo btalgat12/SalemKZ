@@ -31,7 +31,9 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
+google-services.json
 
 # typescript
 *.tsbuildinfo
@@ -41,3 +43,20 @@ app-example
 # generated native folders
 /ios
 /android
+
+# local build, emulator and Codex artifacts
+.firebase/
+.chart-data-*/
+.codex-build/
+.codex-finalizer/
+.mimocode/
+firestore-debug.log
+tmp_query*.js
+
+# archived local APKs and generated asset backups
+/старая версия/
+*.apk
+*.bak
+assets/images/*не нужно*.png
+assets/images/*-WIN-*.png
+assets/images/android-icon-foreground3.png

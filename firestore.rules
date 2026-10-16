@@ -1,0 +1,220 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc(request.auth.uid).data.get('role', '') in ['admin', 'manager', 'super_admin'];
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isSupplierOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function userCreateKeys() {
+      return [
+        'firstName',
+        'lastName',
+        'email',
+        'birthDate',
+        'citizenship',
+        'arrivedFrom',
+        'visitPurpose',
+        'visitRegion',
+        'daysInKz',
+        'registrationDate'
+      ];
+    }
+
+    function userDocumentUpdateKeys() {
+      return [
+        'passportUrl',
+        'passportPath',
+        'passportBase64',
+        'passportFileName',
+        'driverLicenseUrl',
+        'driverLicensePath',
+        'driverLicenseBase64',
+        'driverLicenseFileName',
+        'documentStatus',
+        'documentRejectReason',
+        'documentUploadedAt'
+      ];
+    }
+
+    function userPushUpdateKeys() {
+      return [
+        'expoPushToken',
+        'pushNotificationsEnabled',
+        'pushTokenUpdatedAt'
+      ];
+    }
+
+    function userProfilePhotoUpdateKeys() {
+      return [
+        'profilePhotoUrl',
+        'profilePhotoPath',
+        'profilePhotoUpdatedAt'
+      ];
+    }
+
+    function bookingCreateKeys() {
+      return [
+        'userId',
+        'userEmail',
+        'serviceId',
+        'serviceTitle',
+        'serviceCategory',
+        'region',
+        'status',
+        'price',
+        'priceUnit',
+        'vendorPhone',
+        'address',
+        'coords',
+        'createdAt',
+        'updatedAt',
+        'comment'
+      ];
+    }
+
+    function isSafeUserCreate() {
+      return request.resource.data.keys().hasOnly(userCreateKeys())
+        && !request.resource.data.keys().hasAny(['role', 'documentStatus']);
+    }
+
+    function isUserDocumentUpload() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(userDocumentUpdateKeys())
+        && request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'passportUrl',
+          'passportPath',
+          'driverLicenseUrl',
+          'driverLicensePath'
+        ])
+        && request.resource.data.documentStatus == 'pending'
+        && !request.resource.data.keys().hasAny(['role']);
+    }
+
+    function isUserPushTokenUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(userPushUpdateKeys());
+    }
+
+    function isUserProfilePhotoUpdate(userId) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(userProfilePhotoUpdateKeys())
+        && request.resource.data.profilePhotoUrl is string
+        && request.resource.data.profilePhotoPath is string
+        && request.resource.data.profilePhotoPath.matches('avatars/' + userId + '/.*\\.(jpg|jpeg|png|webp)$');
+    }
+
+    function isSafeBookingCreate() {
+      return request.resource.data.keys().hasOnly(bookingCreateKeys())
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'new';
+    }
+
+    function supplierEditableKeys() {
+      return [
+        'category', 'regionMode', 'regions', 'legalName', 'brandName', 'bin',
+        'legalAddress', 'serviceAddress', 'director', 'phone', 'email', 'iban',
+        'bik', 'username', 'agree', 'serviceName', 'description', 'price',
+        'capacity', 'availability', 'menu', 'photos', 'updatedAt'
+      ];
+    }
+
+    match /suppliers/{supplierId} {
+      allow create: if isSupplierOwner(supplierId)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.contractStatus == 'pending';
+      allow read: if isAdmin() || isSupplierOwner(supplierId);
+      allow update: if isAdmin()
+        || (isSupplierOwner(supplierId)
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(supplierEditableKeys()));
+      allow delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow create: if isOwner(userId) && isSafeUserCreate();
+      allow read: if isOwner(userId) || isAdmin();
+      allow update: if isAdmin()
+        || (isOwner(userId) && (isUserDocumentUpload() || isUserPushTokenUpdate() || isUserProfilePhotoUpdate(userId)));
+      allow delete: if isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow create: if signedIn() && isSafeBookingCreate();
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow create: if isAdmin()
+        && request.resource.data.userId is string;
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update: if isAdmin()
+        || (signedIn()
+          && resource.data.userId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']));
+      allow delete: if isAdmin();
+    }
+
+    match /places/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /tips/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /gov/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /services/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin()
+        || (isSupplierOwner(docId)
+          && request.resource.data.ownerId == request.auth.uid
+          && request.resource.data.supplierId == request.auth.uid);
+    }
+
+    match /regions/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /countries/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /visit_purposes/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

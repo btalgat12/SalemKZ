@@ -3,11 +3,15 @@ import { ResizeMode, Video } from 'expo-av';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Dimensions, Platform, SafeAreaView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { translate } from '../../constants/i18n';
+import { useLanguageStore } from '../../store/languageStore';
 
 const { width, height } = Dimensions.get('window');
 
 export default function PromoScreen() {
   const router = useRouter();
+  const language = useLanguageStore((state) => state.language);
+  const t = (key: Parameters<typeof translate>[0]) => translate(key, language);
 
   return (
     <View style={styles.container}>
@@ -28,7 +32,7 @@ export default function PromoScreen() {
 
       <SafeAreaView style={styles.overlayContainer}>
         <TouchableOpacity style={styles.skipButton} onPress={() => router.replace('/(tabs)')} activeOpacity={0.8}>
-          <Text style={styles.skipText}>Пропустить</Text>
+          <Text style={styles.skipText}>{t('skip')}</Text>
           <Ionicons name="chevron-forward" size={18} color="#FFFFFF" />
         </TouchableOpacity>
       </SafeAreaView>

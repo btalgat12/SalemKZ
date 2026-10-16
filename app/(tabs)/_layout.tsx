@@ -1,8 +1,13 @@
  import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { Platform } from 'react-native';
+import { translate } from '../../constants/i18n';
+import { useLanguageStore } from '../../store/languageStore';
 
 export default function TabLayout() {
+  const language = useLanguageStore((state) => state.language);
+  const t = (key: Parameters<typeof translate>[0]) => translate(key, language);
+
   return (
     <Tabs
       screenOptions={{
@@ -23,7 +28,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Главная',
+          title: t('tabHome'),
           tabBarIcon: ({ color }) => <Ionicons name="home" size={26} color={color} />
         }}
       />
@@ -32,7 +37,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="translator"
         options={{
-          title: 'Переводчик',
+          title: t('tabTranslator'),
           tabBarIcon: ({ color }) => <Ionicons name="language" size={26} color={color} />
         }}
       />
@@ -41,7 +46,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Профиль',
+          title: t('tabProfile'),
           tabBarIcon: ({ color }) => <Ionicons name="person" size={26} color={color} />
         }}
       />

@@ -1,100 +1,95 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { Image, LayoutAnimation, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, UIManager, View } from 'react-native';
+// Импортируем Firebase
+import { collection, getDocs, query, where } from 'firebase/firestore';
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator, Image, LayoutAnimation, Platform,
+  SafeAreaView, ScrollView, StatusBar, StyleSheet,
+  Text, TouchableOpacity, UIManager, View
+} from 'react-native';
+import { translate } from '../../constants/i18n';
+import { db } from '../../firebaseConfig';
+
+// Импортируем хранилище
+import { useLanguageStore } from '../../store/languageStore';
+import { useRegionStore } from '../../store/regionStore';
 
 // Включаем анимацию для Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-const TIPS_DATA = [
-  {
-    id: 'auto',
-    title: 'Подготовка авто к степи',
-    icon: 'car-sport',
-    items: [
-      {
-        subtitle: 'Аккумулятор и электрика',
-        content: 'Степь не прощает севших батарей. Обязательно проверьте реальные пусковые токи аккумулятора — он должен выдавать стабильные 64-69 ампер. Если у вас гибрид, проинспектируйте запас хода установки на чистой тяге.'
-      },
-      {
-        subtitle: 'Технические жидкости',
-        content: 'Проверьте уровень антифриза, тормозной жидкости и масла. Возьмите с собой по 1 литру каждой жидкости на доливку.'
-      },
-      {
-        subtitle: 'Колеса и давление',
-        content: 'Для езды по песку давление нужно стравливать до 1.0-1.2 атмосфер. Обязательно возьмите надежный компрессор, полноразмерную запаску и ремкомплект для шин.'
-      },
-      {
-        subtitle: 'Аптечка и выживание',
-        content: 'Запас питьевой воды: минимум 5 литров на человека в сутки. Базовая аптечка: жгуты, антисептики, средства от желудочных инфекций, препараты от давления и аллергии.'
-      }
-    ]
-  },
-  {
-    id: 'holy',
-    title: 'Святые места (Әулиелер)',
-    icon: 'moon',
-    items: [
-      {
-        subtitle: 'Правила посещения',
-        content: 'Святые места (Бекет-Ата, Шопан-Ата) требуют уважения. Запрещено громко разговаривать, курить и распивать алкоголь. Желательно оставить пожертвование (садақа).'
-      },
-      {
-        subtitle: 'Дресс-код',
-        content: 'Одежда должна быть скромной. Для мужчин: брюки ниже колен, плечи закрыты. Для женщин: длинная юбка или платье, закрытые плечи и обязательно платок на голову.'
-      },
-      {
-        subtitle: 'Дәрет алу (Омовение)',
-        content: 'Перед посещением подземных мечетей принято совершать ритуальное омовение (дәрет): мытье рук до запястий, полоскание рта и носа, умывание лица, мытье рук до локтей, протирание головы и ушей, мытье ног до щиколоток.'
-      }
-    ]
-  },
-  {
-    id: 'food',
-    title: 'Казахская кухня',
-    icon: 'restaurant',
-    items: [
-      {
-        subtitle: 'Бешбармак',
-        content: 'Главное блюдо кочевников. Вареное мясо (конина или баранина) подается на тонко раскатанном тесте с луковым бульоном (тұздық).'
-      },
-      {
-        subtitle: 'Қуырдақ',
-        content: 'Сытное блюдо из жареных субпродуктов (печень, легкие, сердце, почки) с добавлением картофеля и лука.'
-      },
-      {
-        subtitle: 'Шұбат',
-        content: 'Традиционный кисломолочный напиток из верблюжьего молока. Отлично утоляет жажду в жару и обладает целебными свойствами. Мангистау славится лучшим шубатом!'
-      }
-    ]
-  },
-  {
-    id: 'culture',
-    title: 'Традиции и Этикет',
-    icon: 'people',
-    items: [
-      {
-        subtitle: 'Гостеприимство',
-        content: 'Гость в степи — посланник Бога. Отказываться от предложенного угощения (особенно чая или хлеба) считается проявлением неуважения.'
-      },
-      {
-        subtitle: 'Бата (Благословение)',
-        content: 'В конце застолья или перед дальней дорогой самый старший за столом (ақсақал) дает бата — словесное благословение. В этот момент нужно раскрыть ладони, а по завершении провести ими по лицу.'
-      }
-    ]
-  }
+// Описываем структуру данных, которую ждем из базы
+interface TipItem {
+  subtitle: string;
+  content: string;
+}
+
+interface TipSection {
+  id: string;
+  title: string;
+  icon: string;
+  category?: string;
+  items: TipItem[];
+  region: string;
+}
+
+const TIP_CATEGORIES = [
+  { id: 'all', label: 'Все', icon: 'apps' },
+  { id: 'trip', label: 'Поездка', icon: 'car' },
+  { id: 'spiritual', label: 'Духовные места', icon: 'sparkles' },
+  { id: 'nature', label: 'Природа', icon: 'leaf' },
+  { id: 'food', label: 'Кухня', icon: 'restaurant' },
+  { id: 'medicine', label: 'Первая помощь', icon: 'medkit' },
 ];
 
 export default function TipsScreen() {
   const router = useRouter();
+  const language = useLanguageStore((state) => state.language);
+  const t = (key: Parameters<typeof translate>[0], params?: Record<string, string | number>) => translate(key, language, params);
   const [expandedSection, setExpandedSection] = useState<string | null>(null);
+  const [activeCategory, setActiveCategory] = useState('all');
+  
+  // Новые состояния для данных из БД
+  const [tips, setTips] = useState<TipSection[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Вытаскиваем выбранный регион
+  const { selectedRegion } = useRegionStore();
+
+  // Загружаем данные при открытии экрана или смене региона
+  useEffect(() => {
+    const fetchTips = async () => {
+      try {
+        setIsLoading(true);
+        const q = query(
+          collection(db, 'tips'),
+          where('region', '==', selectedRegion)
+        );
+        const snapshot = await getDocs(q);
+        const data = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        })) as TipSection[];
+        
+        setTips(data);
+      } catch (error) {
+        console.error('Ошибка загрузки советов:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchTips();
+  }, [selectedRegion]);
 
   const toggleSection = (id: string) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpandedSection(expandedSection === id ? null : id);
   };
+
+  const filteredTips = tips.filter((section) => activeCategory === 'all' || section.category === activeCategory);
 
   return (
     <View style={styles.mainWrapper}>
@@ -110,47 +105,87 @@ export default function TipsScreen() {
           <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
             <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Советы и Энциклопедия</Text>
+          <Text style={styles.headerTitle}>{t('tipsTitle')}</Text>
           <View style={{ width: 40 }} />
         </View>
 
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          <Text style={styles.pageDescription}>
-            Изучите правила степи, подготовьте автомобиль и познакомьтесь с культурой Мангистау перед поездкой.
-          </Text>
+        {isLoading ? (
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator size="large" color="#C9A84C" />
+            <Text style={styles.loadingText}>{t('askingLocals')}</Text>
+          </View>
+        ) : (
+          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+            {/* Динамический текст описания */}
+            <Text style={styles.pageDescription}>
+              {t('tipsDescription', { region: selectedRegion })}
+            </Text>
 
-          {TIPS_DATA.map((section) => {
-            const isExpanded = expandedSection === section.id;
-            return (
-              <View key={section.id} style={styles.sectionContainer}>
-                <TouchableOpacity 
-                  style={styles.accordionHeader} 
-                  onPress={() => toggleSection(section.id)}
-                  activeOpacity={0.8}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
+              {TIP_CATEGORIES.map((category) => (
+                <TouchableOpacity
+                  key={category.id}
+                  style={[styles.categoryBtn, activeCategory === category.id && styles.categoryBtnActive]}
+                  onPress={() => setActiveCategory(category.id)}
                 >
-                  <View style={styles.headerLeft}>
-                    <View style={styles.iconBox}>
-                      <Ionicons name={section.icon as any} size={24} color="#C9A84C" />
-                    </View>
-                    <Text style={styles.sectionTitle}>{section.title}</Text>
-                  </View>
-                  <Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={24} color="#C9A84C" />
+                  <Ionicons
+                    name={category.icon as any}
+                    size={18}
+                    color={activeCategory === category.id ? '#0D2B2B' : '#94A3B8'}
+                  />
+                  <Text style={[styles.categoryText, activeCategory === category.id && styles.categoryTextActive]}>
+                    {category.label}
+                  </Text>
                 </TouchableOpacity>
+              ))}
+            </ScrollView>
 
-                {isExpanded && (
-                  <View style={styles.accordionContent}>
-                    {section.items.map((item, index) => (
-                      <View key={index} style={styles.contentBlock}>
-                        <Text style={styles.contentSubtitle}>{item.subtitle}</Text>
-                        <Text style={styles.contentText}>{item.content}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
+            {filteredTips.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <Ionicons name="book-outline" size={64} color="#1A3F3F" />
+                <Text style={styles.emptyText}>
+                  {t('noTips', { region: selectedRegion })}
+                </Text>
               </View>
-            );
-          })}
-        </ScrollView>
+            ) : (
+              filteredTips.map((section) => {
+                const isExpanded = expandedSection === section.id;
+                const categoryLabel = TIP_CATEGORIES.find((item) => item.id === section.category)?.label;
+                return (
+                  <View key={section.id} style={styles.sectionContainer}>
+                    <TouchableOpacity 
+                      style={styles.accordionHeader} 
+                      onPress={() => toggleSection(section.id)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={styles.headerLeft}>
+                        <View style={styles.iconBox}>
+                          <Ionicons name={section.icon as any} size={24} color="#C9A84C" />
+                        </View>
+                        <View style={styles.titleBox}>
+                          <Text style={styles.sectionTitle}>{section.title}</Text>
+                          {!!categoryLabel && <Text style={styles.categoryBadge}>{categoryLabel}</Text>}
+                        </View>
+                      </View>
+                      <Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={24} color="#C9A84C" />
+                    </TouchableOpacity>
+
+                    {isExpanded && (
+                      <View style={styles.accordionContent}>
+                        {section.items && section.items.map((item, index) => (
+                          <View key={index} style={styles.contentBlock}>
+                            <Text style={styles.contentSubtitle}>{item.subtitle}</Text>
+                            <Text style={styles.contentText}>{item.content}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                  </View>
+                );
+              })
+            )}
+          </ScrollView>
+        )}
       </SafeAreaView>
     </View>
   );
@@ -166,11 +201,25 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 20, fontWeight: 'bold', color: '#FFFFFF' },
   scrollContent: { padding: 20, paddingBottom: 40 },
   pageDescription: { color: '#94A3B8', fontSize: 16, lineHeight: 24, marginBottom: 24, textAlign: 'center' },
+  categoryScroll: { gap: 10, paddingBottom: 18 },
+  categoryBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(26, 63, 63, 0.8)', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)' },
+  categoryBtnActive: { backgroundColor: '#C9A84C', borderColor: '#C9A84C' },
+  categoryText: { color: '#94A3B8', fontSize: 14, fontWeight: '800' },
+  categoryTextActive: { color: '#0D2B2B' },
+  
+  // Добавлены стили для загрузки и пустого состояния
+  loadingWrap: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
+  loadingText: { color: '#94A3B8', fontSize: 15 },
+  emptyContainer: { alignItems: 'center', marginTop: 40, paddingHorizontal: 20 },
+  emptyText: { color: '#94A3B8', fontSize: 16, textAlign: 'center', marginTop: 16, lineHeight: 24 },
+
   sectionContainer: { backgroundColor: 'rgba(26, 63, 63, 0.8)', borderRadius: 16, marginBottom: 16, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(201, 168, 76, 0.2)' },
   accordionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16 },
   headerLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   iconBox: { width: 44, height: 44, borderRadius: 12, backgroundColor: 'rgba(201, 168, 76, 0.15)', justifyContent: 'center', alignItems: 'center', marginRight: 16 },
+  titleBox: { flex: 1, gap: 5 },
   sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#FFFFFF', flex: 1 },
+  categoryBadge: { color: '#C9A84C', fontSize: 12, fontWeight: '800' },
   accordionContent: { paddingHorizontal: 16, paddingBottom: 16, borderTopWidth: 1, borderTopColor: 'rgba(201, 168, 76, 0.2)', paddingTop: 16 },
   contentBlock: { marginBottom: 16 },
   contentSubtitle: { fontSize: 16, fontWeight: 'bold', color: '#C9A84C', marginBottom: 6 },

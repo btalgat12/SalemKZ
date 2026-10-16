@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
   Alert,
+  ActivityIndicator,
   FlatList,
   Image,
   Keyboard,
@@ -21,9 +22,20 @@ import { auth, db } from '../../firebaseConfig';
 
 // --- СПРАВОЧНИКИ ---
 import { COUNTRIES, REGIONS_KZ, VISIT_PURPOSES } from '../../constants/data';
+import { translate } from '../../constants/i18n';
+import { useReferenceOptions } from '../../hooks/use-reference-options';
+import { useLanguageStore } from '../../store/languageStore';
 
 export default function AuthScreen() {
   const router = useRouter();
+  
+  // Достаем язык и функцию его изменения из глобального стора
+  const language = useLanguageStore((state) => state.language);
+  const setLanguage = useLanguageStore((state) => state.setLanguage);
+  const t = (key: Parameters<typeof translate>[0], params?: Record<string, string | number>) => translate(key, language, params);
+  const { options: countryOptions, isLoading: isCountriesLoading } = useReferenceOptions('countries', COUNTRIES);
+  const { options: regionOptions, isLoading: isRegionsLoading } = useReferenceOptions('regions', REGIONS_KZ);
+  const { options: visitPurposeOptions, isLoading: isPurposesLoading } = useReferenceOptions('visit_purposes', VISIT_PURPOSES);
 
   // --- СОСТОЯНИЯ ВХОДА ---
   const [email, setEmail] = useState('');
@@ -56,11 +68,23 @@ export default function AuthScreen() {
   const [currentSelectField, setCurrentSelectField] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
+  // --- СОСТОЯНИЕ ВЫБОРА ЯЗЫКА ---
+  const [langModalVisible, setLangModalVisible] = useState(false);
+
   // --- ФУНКЦИИ ЛОГИКИ ---
+
+  // Функция изменения языка на экране входа
+  const changeLanguage = async (lang: any) => {
+    if (setLanguage) {
+      setLanguage(lang); // Передаем код языка, который ожидает твой store
+    }
+    setLangModalVisible(false);
+    await AsyncStorage.setItem('@app_language', lang);
+  };
 
   const handleLogin = async () => {
     if (!email || !password) {
-      Alert.alert('Ошибка', 'Введите email и пароль');
+      Alert.alert(t('error'), 'Введите email и пароль');
       return;
     }
 
@@ -78,15 +102,23 @@ export default function AuthScreen() {
         }
       }
 
-      router.replace('/screens/promo' as any);
+      // ПРАВКА: При обычном входе идем сразу на главную, минуя видео
+      router.replace('/(tabs)' as any);
     } catch (error: any) {
-      Alert.alert('Ошибка входа', error.message);
+      Alert.alert(t('error'), error.message);
     }
+  };
+
+  const handleGoogleLogin = () => {
+    Alert.alert(
+      t('inDevelopment'), 
+      'Для работы входа через Google нужно сгенерировать SHA-1 ключи и настроить их в консоли Firebase.'
+    );
   };
 
   const handleForgotPassword = () => {
     if (!email) {
-      Alert.alert('Ошибка', 'Пожалуйста, введите ваш email в поле логина.');
+      Alert.alert(t('error'), 'Пожалуйста, введите ваш email в поле логина.');
       return;
     }
     Alert.alert('Восстановление', `Новый пароль отправлен на почту:\n${email}`);
@@ -127,7 +159,7 @@ export default function AuthScreen() {
 
   const handleRegisterSubmit = async () => {
     if (!regEmail || !regPassword || !lastName || !firstName || !isDateSelected || !citizenship || !arrivedFrom || !visitPurpose || !visitRegion) {
-      Alert.alert('Ошибка', 'Пожалуйста, заполните все поля анкеты');
+      Alert.alert(t('error'), 'Пожалуйста, заполните все поля анкеты');
       return;
     }
 
@@ -150,17 +182,30 @@ export default function AuthScreen() {
 
       await AsyncStorage.setItem('@user_first_name', firstName);
 
-      Alert.alert('Успешно', 'Регистрация завершена!');
+      Alert.alert(t('success'), 'Регистрация завершена!');
       setRegModalVisible(false);
+      
+      // ПРАВКА: Только при первой регистрации отправляем на промо-видео
       router.replace('/screens/promo' as any);
       
     } catch (error: any) {
-      Alert.alert('Ошибка регистрации', error.message);
+      Alert.alert(t('error'), error.message);
     }
   };
 
   const filteredSelectorData = selectorData.filter(item =>
     item.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const selectorLabel = (value: string, isLoading: boolean) => {
+    if (value) return value;
+    return isLoading ? t('loadingReferences') : t('select');
+  };
+
+  const selectorRightIcon = (isLoading: boolean) => (
+    isLoading
+      ? <ActivityIndicator size="small" color="#94A3B8" />
+      : <Ionicons name="chevron-down" size={20} color="#94A3B8" />
   );
 
   return (
@@ -169,6 +214,15 @@ export default function AuthScreen() {
       <View style={styles.absoluteOverlay} />
 
       <SafeAreaView style={styles.container}>
+
+        {/* КНОПКА СМЕНЫ ЯЗЫКА В ПРАВОМ ВЕРХНЕМ УГЛУ */}
+        <TouchableOpacity style={styles.langSwitchBtn} activeOpacity={0.8} onPress={() => setLangModalVisible(true)}>
+          <Ionicons name="globe-outline" size={20} color="#C9A84C" />
+          <Text style={styles.langSwitchText}>
+            {language === 'en' ? 'EN' : language === 'kk' ? 'KZ' : 'RU'}
+          </Text>
+        </TouchableOpacity>
+
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboardView}>
           
           <View style={styles.logoSection}>
@@ -182,7 +236,7 @@ export default function AuthScreen() {
           </View>
 
           <View style={styles.formContainer}>
-            <Text style={styles.formTitle}>Вход в систему</Text>
+            <Text style={styles.formTitle}>{t('loginTitle')}</Text>
 
             <View style={styles.inputContainer}>
               <Ionicons name="mail-outline" size={20} color="#C9A84C" style={styles.inputIcon} />
@@ -191,25 +245,37 @@ export default function AuthScreen() {
 
             <View style={styles.inputContainer}>
               <Ionicons name="lock-closed-outline" size={20} color="#C9A84C" style={styles.inputIcon} />
-              <TextInput style={styles.input} placeholder="Пароль" placeholderTextColor="#94A3B8" secureTextEntry={!showPassword} value={password} onChangeText={setPassword} />
+              <TextInput style={styles.input} placeholder={t('password')} placeholderTextColor="#94A3B8" secureTextEntry={!showPassword} value={password} onChangeText={setPassword} />
               <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
                 <Ionicons name={showPassword ? "eye-outline" : "eye-off-outline"} size={20} color="#94A3B8" />
               </TouchableOpacity>
             </View>
 
             <TouchableOpacity style={styles.forgotPassword} onPress={handleForgotPassword}>
-              <Text style={styles.forgotText}>Забыли пароль?</Text>
+              <Text style={styles.forgotText}>{t('forgotPassword')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.loginBtn} activeOpacity={0.8} onPress={handleLogin}>
-              <Text style={styles.loginBtnText}>Войти</Text>
+              <Text style={styles.loginBtnText}>{t('login')}</Text>
               <Ionicons name="log-in-outline" size={24} color="#0D2B2B" />
             </TouchableOpacity>
 
+            {/* ПРАВКА: Кнопка входа через Google */}
+            <View style={styles.dividerContainer}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>{t('or')}</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
+            <TouchableOpacity style={styles.googleBtn} activeOpacity={0.8} onPress={handleGoogleLogin}>
+              <Ionicons name="logo-google" size={22} color="#FFFFFF" style={{ marginRight: 10 }} />
+              <Text style={styles.googleBtnText}>{t('continueGoogle')}</Text>
+            </TouchableOpacity>
+
             <View style={styles.registerWrapper}>
-              <Text style={styles.footerText}>Нет аккаунта? </Text>
+              <Text style={styles.footerText}>{t('noAccount')}</Text>
               <TouchableOpacity onPress={() => setRegModalVisible(true)}>
-                <Text style={styles.registerText}>Зарегистрироваться</Text>
+                <Text style={styles.registerText}>{t('register')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -217,34 +283,60 @@ export default function AuthScreen() {
         </KeyboardAvoidingView>
       </SafeAreaView>
 
+      {/* МОДАЛЬНОЕ ОКНО ДЛЯ ВЫБОРА ЯЗЫКА */}
+      <Modal visible={langModalVisible} transparent animationType="slide">
+        <View style={styles.modalOverlayLang}>
+          <View style={styles.modalContentLang}>
+            <Text style={styles.modalTitleLang}>{(t as any)('selectLangTitle') || 'Выберите язык / Тілді таңдаңыз'}</Text>
+            
+            <TouchableOpacity style={styles.modalBtnLang} onPress={() => changeLanguage('kk')}>
+              <Text style={styles.modalBtnTextLang}>🇰🇿 Қазақша</Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity style={styles.modalBtnLang} onPress={() => changeLanguage('ru')}>
+              <Text style={styles.modalBtnTextLang}>🇷🇺 Русский</Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity style={styles.modalBtnLang} onPress={() => changeLanguage('en')}>
+              <Text style={styles.modalBtnTextLang}>🇺🇸 English (EN)</Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity style={styles.modalCancelBtnLang} onPress={() => setLangModalVisible(false)}>
+              <Text style={styles.modalCancelTextLang}>{(t as any)('cancel') || 'Отмена'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ОКНО РЕГИСТРАЦИИ */}
       <Modal visible={regModalVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Создание аккаунта</Text>
+              <Text style={styles.modalTitle}>{t('createAccount')}</Text>
               <TouchableOpacity onPress={() => setRegModalVisible(false)} style={styles.closeIcon}>
                 <Ionicons name="close" size={28} color="#94A3B8" />
               </TouchableOpacity>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-              <Text style={styles.label}>Email для входа</Text>
+              <Text style={styles.label}>{t('loginEmail')}</Text>
               <TextInput style={styles.modalInput} placeholder="mail@example.com" placeholderTextColor="#64748B" value={regEmail} onChangeText={setRegEmail} autoCapitalize="none" keyboardType="email-address" />
 
-              <Text style={styles.label}>Придумайте пароль</Text>
-              <TextInput style={styles.modalInput} placeholder="Минимум 6 символов" placeholderTextColor="#64748B" value={regPassword} onChangeText={setRegPassword} secureTextEntry />
+              <Text style={styles.label}>{t('createPassword')}</Text>
+              <TextInput style={styles.modalInput} placeholder={t('minPassword')} placeholderTextColor="#64748B" value={regPassword} onChangeText={setRegPassword} secureTextEntry />
 
-              <Text style={styles.label}>Фамилия</Text>
-              <TextInput style={styles.modalInput} placeholder="Например: Иванов" placeholderTextColor="#64748B" value={lastName} onChangeText={setLastName} />
+              <Text style={styles.label}>{t('lastName')}</Text>
+              <TextInput style={styles.modalInput} placeholder={t('exampleLastName')} placeholderTextColor="#64748B" value={lastName} onChangeText={setLastName} />
 
-              <Text style={styles.label}>Имя</Text>
-              <TextInput style={styles.modalInput} placeholder="Например: Иван" placeholderTextColor="#64748B" value={firstName} onChangeText={setFirstName} />
+              <Text style={styles.label}>{t('firstName')}</Text>
+              <TextInput style={styles.modalInput} placeholder={t('exampleFirstName')} placeholderTextColor="#64748B" value={firstName} onChangeText={setFirstName} />
 
-              <Text style={styles.label}>Дата рождения</Text>
+              <Text style={styles.label}>{t('birthDate')}</Text>
               <TouchableOpacity style={styles.modalSelector} onPress={() => setShowDatePicker(true)}>
                 <Text style={[styles.selectorText, !isDateSelected && styles.placeholderText]}>
-                  {isDateSelected ? formatDate(birthDate) : "Выберите дату"}
+                  {isDateSelected ? formatDate(birthDate) : t('chooseDate')}
                 </Text>
                 <Ionicons name="calendar-outline" size={20} color="#94A3B8" />
               </TouchableOpacity>
@@ -259,35 +351,43 @@ export default function AuthScreen() {
                 />
               )}
 
-              <Text style={styles.label}>Гражданство</Text>
-              <TouchableOpacity style={styles.modalSelector} onPress={() => openSelector('citizenship', 'Выберите гражданство', COUNTRIES)}>
-                <Text style={[styles.selectorText, !citizenship && styles.placeholderText]}>{citizenship || "Выбрать..."}</Text>
-                <Ionicons name="chevron-down" size={20} color="#94A3B8" />
+              <Text style={styles.label}>{t('citizenship')}</Text>
+              <TouchableOpacity style={styles.modalSelector} onPress={() => openSelector('citizenship', t('chooseCitizenship'), countryOptions)}>
+                <Text style={[styles.selectorText, !citizenship && styles.placeholderText]}>
+                  {selectorLabel(citizenship, isCountriesLoading)}
+                </Text>
+                {selectorRightIcon(isCountriesLoading)}
               </TouchableOpacity>
 
-              <Text style={styles.label}>Страна прибытия (откуда приехали)</Text>
-              <TouchableOpacity style={styles.modalSelector} onPress={() => openSelector('arrivedFrom', 'Откуда вы приехали?', COUNTRIES)}>
-                <Text style={[styles.selectorText, !arrivedFrom && styles.placeholderText]}>{arrivedFrom || "Выбрать..."}</Text>
-                <Ionicons name="chevron-down" size={20} color="#94A3B8" />
+              <Text style={styles.label}>{t('arrivedFrom')}</Text>
+              <TouchableOpacity style={styles.modalSelector} onPress={() => openSelector('arrivedFrom', t('whereFrom'), countryOptions)}>
+                <Text style={[styles.selectorText, !arrivedFrom && styles.placeholderText]}>
+                  {selectorLabel(arrivedFrom, isCountriesLoading)}
+                </Text>
+                {selectorRightIcon(isCountriesLoading)}
               </TouchableOpacity>
 
-              <Text style={styles.label}>Цель приезда</Text>
-              <TouchableOpacity style={styles.modalSelector} onPress={() => openSelector('purpose', 'Цель приезда', VISIT_PURPOSES)}>
-                <Text style={[styles.selectorText, !visitPurpose && styles.placeholderText]}>{visitPurpose || "Выбрать..."}</Text>
-                <Ionicons name="chevron-down" size={20} color="#94A3B8" />
+              <Text style={styles.label}>{t('visitPurpose')}</Text>
+              <TouchableOpacity style={styles.modalSelector} onPress={() => openSelector('purpose', t('visitPurpose'), visitPurposeOptions)}>
+                <Text style={[styles.selectorText, !visitPurpose && styles.placeholderText]}>
+                  {selectorLabel(visitPurpose, isPurposesLoading)}
+                </Text>
+                {selectorRightIcon(isPurposesLoading)}
               </TouchableOpacity>
 
-              <Text style={styles.label}>Область посещения</Text>
-              <TouchableOpacity style={styles.modalSelector} onPress={() => openSelector('region', 'Выберите область', REGIONS_KZ)}>
-                <Text style={[styles.selectorText, !visitRegion && styles.placeholderText]}>{visitRegion || "Выбрать..."}</Text>
-                <Ionicons name="chevron-down" size={20} color="#94A3B8" />
+              <Text style={styles.label}>{t('visitRegion')}</Text>
+              <TouchableOpacity style={styles.modalSelector} onPress={() => openSelector('region', t('chooseVisitRegion'), regionOptions)}>
+                <Text style={[styles.selectorText, !visitRegion && styles.placeholderText]}>
+                  {selectorLabel(visitRegion, isRegionsLoading)}
+                </Text>
+                {selectorRightIcon(isRegionsLoading)}
               </TouchableOpacity>
 
-              <Text style={styles.label}>На сколько дней приехали? (необязательно)</Text>
-              <TextInput style={styles.modalInput} placeholder="Например: 14" placeholderTextColor="#64748B" keyboardType="numeric" maxLength={3} value={daysInKz} onChangeText={setDaysInKz} />
+              <Text style={styles.label}>{t('daysInKz')}</Text>
+              <TextInput style={styles.modalInput} placeholder={t('exampleDays')} placeholderTextColor="#64748B" keyboardType="numeric" maxLength={3} value={daysInKz} onChangeText={setDaysInKz} />
 
               <TouchableOpacity style={styles.submitRegBtn} activeOpacity={0.8} onPress={handleRegisterSubmit}>
-                <Text style={styles.submitRegBtnText}>Завершить регистрацию</Text>
+                <Text style={styles.submitRegBtnText}>{t('finishRegistration')}</Text>
               </TouchableOpacity>
               
             </ScrollView>
@@ -295,6 +395,7 @@ export default function AuthScreen() {
         </View>
       </Modal>
 
+      {/* СЕЛЕКТОРЫ СТРАН И РЕГИОНОВ */}
       <Modal visible={selectorVisible} animationType="fade" transparent>
         <TouchableOpacity style={styles.bottomSheetOverlay} activeOpacity={1} onPress={() => setSelectorVisible(false)}>
           <TouchableWithoutFeedback>
@@ -306,7 +407,7 @@ export default function AuthScreen() {
                 <Ionicons name="search" size={20} color="#94A3B8" />
                 <TextInput
                   style={styles.searchInput}
-                  placeholder="Поиск..."
+                  placeholder={t('search')}
                   placeholderTextColor="#64748B"
                   value={searchQuery}
                   onChangeText={setSearchQuery}
@@ -327,7 +428,7 @@ export default function AuthScreen() {
                 )}
                 ListEmptyComponent={
                   <Text style={{color: '#94A3B8', textAlign: 'center', marginTop: 20}}>
-                    Ничего не найдено
+                    {t('nothingFound')}
                   </Text>
                 }
               />
@@ -346,6 +447,19 @@ const styles = StyleSheet.create({
   absoluteOverlay: { position: 'absolute', width: '100%', height: '100%', backgroundColor: 'rgba(13, 43, 43, 0.6)' },
   container: { flex: 1, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0 },
   
+  // --- СТИЛИ ДЛЯ КНОПКИ ВЫБОРА ЯЗЫКА ---
+  langSwitchBtn: { position: 'absolute', top: Platform.OS === 'ios' ? 60 : 40, right: 20, zIndex: 10, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(26, 63, 63, 0.85)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(201, 168, 76, 0.3)' },
+  langSwitchText: { color: '#C9A84C', fontSize: 14, fontWeight: 'bold', marginLeft: 6 },
+  
+  // --- СТИЛИ ОКНА ВЫБОРА ЯЗЫКА ---
+  modalOverlayLang: { flex: 1, backgroundColor: 'rgba(13, 43, 43, 0.85)', justifyContent: 'flex-end' },
+  modalContentLang: { backgroundColor: '#1A3F3F', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, borderWidth: 1, borderColor: 'rgba(201, 168, 76, 0.2)' },
+  modalTitleLang: { fontSize: 20, fontWeight: 'bold', color: '#FFFFFF', marginBottom: 20, textAlign: 'center' },
+  modalBtnLang: { backgroundColor: 'rgba(255, 255, 255, 0.05)', padding: 16, borderRadius: 16, marginBottom: 12, alignItems: 'center' },
+  modalBtnTextLang: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  modalCancelBtnLang: { padding: 16, alignItems: 'center' },
+  modalCancelTextLang: { color: '#94A3B8', fontSize: 16 },
+
   keyboardView: { flex: 1, justifyContent: 'center', paddingHorizontal: 24, paddingBottom: Platform.OS === 'ios' ? 20 : 10 },
   
   logoSection: { alignItems: 'center', marginBottom: 40 },
@@ -365,8 +479,15 @@ const styles = StyleSheet.create({
   
   loginBtn: { flexDirection: 'row', backgroundColor: '#C9A84C', height: 60, borderRadius: 16, justifyContent: 'center', alignItems: 'center', gap: 10 },
   loginBtnText: { color: '#0D2B2B', fontSize: 18, fontWeight: 'bold' },
+
+  dividerContainer: { flexDirection: 'row', alignItems: 'center', marginVertical: 20 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: 'rgba(255, 255, 255, 0.1)' },
+  dividerText: { color: '#94A3B8', marginHorizontal: 15, fontSize: 14 },
+
+  googleBtn: { flexDirection: 'row', backgroundColor: 'rgba(255, 255, 255, 0.1)', height: 60, borderRadius: 16, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.2)' },
+  googleBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
   
-  registerWrapper: { flexDirection: 'row', justifyContent: 'center', marginTop: 20 },
+  registerWrapper: { flexDirection: 'row', justifyContent: 'center', marginTop: 24 },
   footerText: { color: '#E2E8F0', fontSize: 15 },
   registerText: { color: '#C9A84C', fontSize: 15, fontWeight: 'bold' },
 

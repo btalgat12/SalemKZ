@@ -1,0 +1,27 @@
+node_modules/
+.expo/
+.git/
+admin/
+functions/node_modules/
+.firebase/
+dist/
+web-build/
+firestore-debug.log
+*.tsbuildinfo
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+android/.gradle/
+android/build/
+android/app/build/
+android/.cxx/
+.codex-build/
+.codex-finalizer/
+.chart-data-*/
+.mimocode/
+investor-deck/
+supplier-portal/
+web-app/
+*.apk
+старая версия/
+tmp_query*.js

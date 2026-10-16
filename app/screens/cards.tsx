@@ -3,6 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { translate } from '../../constants/i18n';
+import { useLanguageStore } from '../../store/languageStore';
 
 // Тип для карточки
 interface PaymentCard {
@@ -13,6 +15,8 @@ interface PaymentCard {
 
 export default function CardsScreen() {
   const router = useRouter();
+  const language = useLanguageStore((state) => state.language);
+  const t = (key: Parameters<typeof translate>[0]) => translate(key, language);
   const [cards, setCards] = useState<PaymentCard[]>([]);
   const [isModalVisible, setModalVisible] = useState(false);
 
@@ -32,7 +36,7 @@ export default function CardsScreen() {
       if (savedCards) {
         setCards(JSON.parse(savedCards));
       }
-    } catch (e) {
+    } catch {
       console.log('Ошибка загрузки карт');
     }
   };
@@ -58,11 +62,11 @@ export default function CardsScreen() {
   const handleSaveCard = async () => {
     const cleanNumber = cardNumber.replace(/\s/g, '');
     if (cleanNumber.length !== 16) {
-      Alert.alert('Ошибка', 'Номер карты должен состоять из 16 цифр.');
+      Alert.alert(t('error'), 'Номер карты должен состоять из 16 цифр.');
       return;
     }
     if (expiry.length !== 5 || cvv.length !== 3) {
-      Alert.alert('Ошибка', 'Проверьте срок действия и CVV.');
+      Alert.alert(t('error'), 'Проверьте срок действия и CVV.');
       return;
     }
 
@@ -91,8 +95,8 @@ export default function CardsScreen() {
 
   // Удаление карты
   const handleDeleteCard = (id: string) => {
-    Alert.alert('Отвязать карту', 'Вы уверены, что хотите удалить эту карту?', [
-      { text: 'Отмена', style: 'cancel' },
+    Alert.alert(t('paymentCards'), 'Вы уверены, что хотите удалить эту карту?', [
+      { text: t('cancel'), style: 'cancel' },
       { 
         text: 'Удалить', 
         style: 'destructive',
@@ -112,7 +116,7 @@ export default function CardsScreen() {
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Мои карты</Text>
+        <Text style={styles.headerTitle}>{t('myCards')}</Text>
         <View style={{ width: 40 }} /> 
       </View>
 
@@ -120,7 +124,7 @@ export default function CardsScreen() {
         {cards.length === 0 ? (
           <View style={styles.emptyState}>
             <Ionicons name="card-outline" size={60} color="#334155" />
-            <Text style={styles.emptyText}>У вас пока нет привязанных карт</Text>
+            <Text style={styles.emptyText}>{t('noCards')}</Text>
           </View>
         ) : (
           cards.map((card) => (
@@ -137,7 +141,7 @@ export default function CardsScreen() {
               </View>
               <Text style={styles.cardNumber}>•••• •••• •••• {card.last4}</Text>
               <View style={styles.cardFooter}>
-                <Text style={styles.cardLabel}>Статус: Активна</Text>
+                <Text style={styles.cardLabel}>{t('statusActive')}</Text>
               </View>
             </View>
           ))
@@ -145,7 +149,7 @@ export default function CardsScreen() {
 
         <TouchableOpacity style={styles.addBtn} onPress={() => setModalVisible(true)}>
           <Ionicons name="add-circle-outline" size={24} color="#FFFFFF" />
-          <Text style={styles.addBtnText}>Добавить новую карту</Text>
+          <Text style={styles.addBtnText}>{t('addNewCard')}</Text>
         </TouchableOpacity>
       </ScrollView>
 
@@ -154,14 +158,14 @@ export default function CardsScreen() {
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
           <View style={styles.modalBox}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Новая карта</Text>
+              <Text style={styles.modalTitle}>{t('newCard')}</Text>
               <TouchableOpacity onPress={() => setModalVisible(false)}>
                 <Ionicons name="close" size={28} color="#94A3B8" />
               </TouchableOpacity>
             </View>
 
             <View style={styles.inputBox}>
-              <Text style={styles.inputLabel}>Номер карты</Text>
+              <Text style={styles.inputLabel}>{t('cardNumber')}</Text>
               <TextInput
                 style={styles.input}
                 placeholder="0000 0000 0000 0000"
@@ -175,10 +179,10 @@ export default function CardsScreen() {
 
             <View style={styles.row}>
               <View style={[styles.inputBox, { flex: 1, marginRight: 10 }]}>
-                <Text style={styles.inputLabel}>Срок действия</Text>
+                <Text style={styles.inputLabel}>{t('expiry')}</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="ММ/ГГ"
+                  placeholder={t('expiryPlaceholder')}
                   placeholderTextColor="#64748B"
                   keyboardType="numeric"
                   maxLength={5}
@@ -203,11 +207,11 @@ export default function CardsScreen() {
 
             <View style={styles.securityNote}>
               <Ionicons name="lock-closed" size={16} color="#10B981" />
-              <Text style={styles.securityText}>Данные надежно зашифрованы</Text>
+              <Text style={styles.securityText}>{t('securityEncrypted')}</Text>
             </View>
 
             <TouchableOpacity style={styles.saveBtn} onPress={handleSaveCard}>
-              <Text style={styles.saveBtnText}>Привязать карту</Text>
+              <Text style={styles.saveBtnText}>{t('linkCard')}</Text>
             </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>

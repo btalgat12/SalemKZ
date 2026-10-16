@@ -2,10 +2,13 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useEffect } from 'react';
 import { StatusBar } from 'react-native';
+import { usePushNotifications } from '../hooks/use-push-notifications';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
+  usePushNotifications();
+
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
   }, []);

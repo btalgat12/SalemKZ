@@ -3,9 +3,13 @@ import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, SafeAreaView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { translate } from '../../constants/i18n';
+import { useLanguageStore } from '../../store/languageStore';
 
 export default function SosScreen() {
   const router = useRouter();
+  const language = useLanguageStore((state) => state.language);
+  const t = (key: Parameters<typeof translate>[0], params?: Record<string, string | number>) => translate(key, language, params);
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -21,10 +25,10 @@ export default function SosScreen() {
 
       try {
         let currentLocation = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.High
+          accuracy: Location.Accuracy.Highest
         });
         setLocation(currentLocation);
-      } catch (error) {
+      } catch {
         setErrorMsg('Не удалось получить координаты. Проверьте включен ли GPS.');
       } finally {
         setLoading(false);
@@ -38,7 +42,7 @@ export default function SosScreen() {
 
   const handleSendSMS = async () => {
     if (!location) {
-      Alert.alert('Ошибка', 'Координаты еще не определены.');
+      Alert.alert(t('error'), 'Координаты еще не определены.');
       return;
     }
     
@@ -55,10 +59,10 @@ export default function SosScreen() {
       if (canOpen) {
         await Linking.openURL(url);
       } else {
-        Alert.alert('Ошибка', 'Не удалось открыть приложение для СМС.');
+        Alert.alert(t('error'), 'Не удалось открыть приложение для СМС.');
       }
-    } catch (error) {
-      Alert.alert('Ошибка', 'Произошла ошибка при попытке отправить СМС.');
+    } catch {
+      Alert.alert(t('error'), 'Произошла ошибка при попытке отправить СМС.');
     }
   };
 
@@ -69,7 +73,7 @@ export default function SosScreen() {
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Экстренная помощь</Text>
+        <Text style={styles.headerTitle}>{t('emergencyHelp')}</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -78,16 +82,16 @@ export default function SosScreen() {
           <Ionicons name="warning" size={60} color="#EF4444" />
         </View>
         
-        <Text style={styles.title}>Служба спасения</Text>
+        <Text style={styles.title}>{t('rescueService')}</Text>
         <Text style={styles.description}>
-          Используйте этот раздел только в случае реальной угрозы жизни или здоровью, а также при серьезных поломках вдали от населенных пунктов.
+          {t('sosDescription')}
         </Text>
 
         {/* Блок координат */}
         <View style={styles.gpsCard}>
           <View style={styles.gpsHeader}>
             <Ionicons name="location" size={20} color="#3B82F6" />
-            <Text style={styles.gpsTitle}>Ваши текущие координаты</Text>
+            <Text style={styles.gpsTitle}>{t('yourCoords')}</Text>
           </View>
           
           {loading ? (
@@ -96,9 +100,9 @@ export default function SosScreen() {
             <Text style={styles.errorText}>{errorMsg}</Text>
           ) : location ? (
             <View style={styles.coordsContainer}>
-              <Text style={styles.coordText}>Широта: {location.coords.latitude.toFixed(6)}</Text>
-              <Text style={styles.coordText}>Долгота: {location.coords.longitude.toFixed(6)}</Text>
-              <Text style={styles.accuracyText}>Точность: ~{Math.round(location.coords.accuracy || 0)} метров</Text>
+              <Text style={styles.coordText}>{t('latitude')}: {location.coords.latitude.toFixed(6)}</Text>
+              <Text style={styles.coordText}>{t('longitude')}: {location.coords.longitude.toFixed(6)}</Text>
+              <Text style={styles.accuracyText}>{t('accuracyMeters', { meters: Math.round(location.coords.accuracy || 0) })}</Text>
             </View>
           ) : null}
         </View>
@@ -106,7 +110,7 @@ export default function SosScreen() {
         {/* Кнопки действий */}
         <TouchableOpacity style={styles.callBtn} onPress={handleCall112} activeOpacity={0.8}>
           <Ionicons name="call" size={24} color="#FFFFFF" />
-          <Text style={styles.callBtnText}>Позвонить 112 (ДЧС)</Text>
+          <Text style={styles.callBtnText}>{t('call112')}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity 
@@ -116,7 +120,7 @@ export default function SosScreen() {
           activeOpacity={0.8}
         >
           <Ionicons name="chatbubble-ellipses" size={24} color="#FFFFFF" />
-          <Text style={styles.smsBtnText}>Отправить координаты по SMS</Text>
+          <Text style={styles.smsBtnText}>{t('sendSms')}</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>
